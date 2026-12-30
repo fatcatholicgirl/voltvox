@@ -1,0 +1,54 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    # Same Intel runner as CI: the default VoltVox build is x86_64.
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Configure
+        run: cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release
+      - name: Build app
+        run: cmake --build build --target VoltVox -j 4
+      - name: Build tests
+        run: cmake --build build --target test_vocalchain test_chop test_fst test_pluginpreset -j 4
+      - name: Run unit tests
+        run: ctest --test-dir build --output-on-failure -E test_engine
+      - name: Engine regression tests
+        run: ctest --test-dir build --output-on-failure -R test_engine
+      - name: UI dump
+        run: build/VoltVox_artefacts/Release/VoltVox.app/Contents/MacOS/VoltVox --dumpui
+      - name: Self test (hardware checks skip when no device is present)
+        run: build/VoltVox_artefacts/Release/VoltVox.app/Contents/MacOS/VoltVox --selftest
+      - name: Package Intel app and checksum
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ZIP="VoltVox-${VERSION}-macOS-Intel.zip"
+          ditto -c -k --keepParent build/VoltVox_artefacts/Release/VoltVox.app "$ZIP"
+          shasum -a 256 "$ZIP" > "${ZIP}.sha256"
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+      - name: Check release notes
+        run: |
+          NOTES=".github/release-notes/${GITHUB_REF_NAME}.md"
+          if [ ! -f "$NOTES" ]; then
+            echo "Missing release notes: $NOTES" >&2
+            exit 1
+          fi
+      - uses: softprops/action-gh-release@v3.1.1
+        with:
+          body_path: .github/release-notes/${{ github.ref_name }}.md
+          files: |
+            ${{ env.ZIP }}
+            ${{ env.ZIP }}.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
