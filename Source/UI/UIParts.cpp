@@ -522,7 +522,7 @@ public:
 
         addButton.onClick = [this]
         {
-            chooser = std::make_unique<juce::FileChooser> ("Add plugin (.vst3, .vst, .component)", juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.vst3;*.vst;*.component");
+            chooser = std::make_unique<juce::FileChooser> ("Add plugin (.vst3, .component)", juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.vst3;*.component");
             chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectDirectories,
                                   [this] (const juce::FileChooser& fc)
             {
@@ -551,7 +551,7 @@ public:
 
         addAndMakeVisible (hint);
         hint.setText ("Plug-ins are loaded from ~/Library/Audio/Plug-Ins and /Library/Audio/Plug-Ins.\n"
-                      "Use \"Add plugin file...\" (or drag a .vst3 / .vst / .component onto the main window) and VoltVox installs it into your user plug-in folder and scans it.",
+                      "Use \"Add plugin file...\" (or drag a .vst3 / .component onto the main window) and VoltVox installs it into your user plug-in folder and scans it.",
                       juce::dontSendNotification);
         hint.setColour (juce::Label::textColourId, kDim);
         hint.setFont (vvui::font (11.0f));
