@@ -3,6 +3,7 @@
 
 int runVoltVoxSelfTest (bool dumpUi);
 int runVoltVoxShots (const juce::String& outDir);
+int runVoltVoxEngineTests();
 
 class VoltVoxApplication final : public juce::JUCEApplication
 {
@@ -13,6 +14,12 @@ public:
 
     void initialise (const juce::String& commandLine) override
     {
+        if (commandLine.contains ("--enginetest"))
+        {
+            setApplicationReturnValue (runVoltVoxEngineTests());
+            quit();
+            return;
+        }
         if (commandLine.contains ("--shots"))
         {
             juce::String dir = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("VoltVox/marketing").getFullPathName();

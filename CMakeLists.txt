@@ -27,6 +27,7 @@ target_sources(VoltVox PRIVATE
     Source/Main.cpp
     Source/SelfTest.cpp
     Source/Shots.cpp
+    Source/EngineTests.cpp
     Source/Dsp/VocalChain.cpp
     Source/Dsp/StutterEngine.cpp
     Source/Dsp/Slicer.cpp
@@ -83,3 +84,6 @@ endfunction()
 voltvox_test(test_vocalchain tests/test_vocalchain.cpp Source/Dsp/VocalChain.cpp)
 voltvox_test(test_chop       tests/test_chop.cpp       Source/Dsp/StutterEngine.cpp Source/Dsp/Slicer.cpp)
 voltvox_test(test_fst        tests/test_fst.cpp        Source/Presets/FstPreset.cpp)
+
+# Engine regression tests run inside the app binary (need JUCE + a fake Core Audio device)
+add_test(NAME test_engine COMMAND $<TARGET_FILE:VoltVox> --enginetest)

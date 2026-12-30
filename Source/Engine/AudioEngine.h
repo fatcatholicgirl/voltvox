@@ -118,6 +118,9 @@ private:
     void processBlock (const float* const* in, int numIn, float* const* out, int numOut, int n);
     void prepareInternal (double sr, int maxBlock);
     void finaliseRecording();
+    // Maps the selected physical input (e.g. Volt input 2) to the index it occupies in the
+    // callback's packed channel array (the macOS backend only delivers the enabled channels).
+    void updateInputChannelMap (juce::AudioIODevice* device = nullptr);
 
     PluginHost& host;
     juce::AudioDeviceManager deviceManager;
@@ -127,7 +130,8 @@ private:
     int currentBlockSize = 512;
     std::atomic<double> sampleRate { 48000.0 };
     std::atomic<int> blockSize { 512 };
-    std::atomic<int> inputChannel { 0 };
+    std::atomic<int> inputChannel { 0 };          // physical input index selected in the UI (0-based)
+    std::atomic<int> inputCallbackIndex { 0 };    // packed index handed to the callback (-1 = selected input not enabled)
 
     std::atomic<bool> playing { false }, recording { false }, loopEnabled { false }, metronome { false }, monitor { false };
     std::atomic<int64_t> positionSamples { 0 };
@@ -166,7 +170,7 @@ private:
     std::atomic<float> inputPeak { 0.0f }, outputPeak { 0.0f };
     std::atomic<float> vocalGain { 1.0f }, beatGain { 0.62f };
 
-    bool exporting = false;
+    std::atomic<bool> exporting { false };
     double pendingSeek = -1.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioEngine)

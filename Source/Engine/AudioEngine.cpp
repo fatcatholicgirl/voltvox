@@ -121,10 +121,12 @@ void AudioEngine::setInputChannel (int channelIndex)
     setup.useDefaultInputChannels = false;
     setup.inputChannels.clear();
     setup.inputChannels.setBit (inputChannel.load());
-    if (setup.inputDeviceName.isEmpty())
-        return;
-    deviceManager.setAudioDeviceSetup (setup, true);
-    deviceManager.restartLastAudioDevice();
+    if (setup.inputDeviceName.isNotEmpty())
+    {
+        deviceManager.setAudioDeviceSetup (setup, true);
+        deviceManager.restartLastAudioDevice();
+    }
+    updateInputChannelMap();
 }
 
 void AudioEngine::setBufferSize (int samples)
@@ -153,7 +155,36 @@ double AudioEngine::getLatencyMs() const
 void AudioEngine::audioDeviceAboutToStart (juce::AudioIODevice* device)
 {
     prepareInternal (device->getCurrentSampleRate(), device->getCurrentBufferSizeSamples());
+    updateInputChannelMap (device);
     deviceReady = true;
+}
+
+void AudioEngine::updateInputChannelMap (juce::AudioIODevice* device)
+{
+    if (device == nullptr)
+        device = deviceManager.getCurrentAudioDevice();
+
+    if (device == nullptr)
+    {
+        // no device open (or between restarts): assume a single packed input = the selected one
+        inputCallbackIndex = 0;
+        return;
+    }
+
+    const int physical = inputChannel.load();
+    const auto active = device->getActiveInputChannels();
+    if (physical < 0 || physical >= 64 || ! active[physical])
+    {
+        inputCallbackIndex = -1;
+        return;
+    }
+
+    int packed = 0;
+    for (int i = 0; i < physical; ++i)
+        if (active[i])
+            ++packed;
+
+    inputCallbackIndex = packed;
 }
 
 void AudioEngine::audioDeviceStopped()
@@ -217,8 +248,10 @@ void AudioEngine::processBlock (const float* const* in, int numIn, float* const*
 
     // ------------------------- input / monitoring -------------------------
     float inPeakLocal = 0.0f;
-    const int inCh = inputChannel.load();
-    const bool hasInput = (numIn > 0 && in != nullptr && inCh < numIn && in[inCh] != nullptr);
+    // The Core Audio backend packs only the enabled inputs, so the selected physical input
+    // (e.g. input 2) arrives at the index computed in updateInputChannelMap(), not at inputChannel.
+    const int inCh = inputCallbackIndex.load();
+    const bool hasInput = (numIn > 0 && in != nullptr && inCh >= 0 && inCh < numIn && in[inCh] != nullptr);
 
     if (hasInput)
     {
@@ -258,7 +291,8 @@ void AudioEngine::processBlock (const float* const* in, int numIn, float* const*
     }
 
     // ------------------------- transport playback -------------------------
-    if (playing.load() || recording.load())
+    // Offline export renders the timeline even when the live transport is stopped.
+    if (playing.load() || recording.load() || exporting.load())
     {
         const int64_t pos = positionSamples.load();
         const juce::ScopedTryLock takeLk (contentLock);
@@ -480,7 +514,7 @@ void AudioEngine::finaliseRecording()
 
 void AudioEngine::setPositionSeconds (double seconds)
 {
-    positionSamples = (int64_t) juce::jmax (0.0, seconds) * (int64_t) currentSampleRate;
+    positionSamples = (int64_t) (juce::jmax (0.0, seconds) * currentSampleRate);
     vocalStutter.reset();
     beatStutter.reset();
 }
