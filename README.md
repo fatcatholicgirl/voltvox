@@ -21,6 +21,14 @@ VoltVox is a lightweight vocal recording DAW for macOS, written in C++17 with JU
 - To build: Xcode Command Line Tools, CMake 3.22 or later, and Git.
 - The default build is `x86_64` only. Apple silicon support has not been verified.
 
+## Download
+
+Prebuilt Intel builds are on the [Releases](https://github.com/fatcatholicgirl/voltvox/releases) page. Download `VoltVox-<version>-macOS-Intel.zip` and check it against the matching `.sha256` file.
+
+The app is not notarized. On first launch, right-click VoltVox and choose **Open**, or use **System Settings > Privacy & Security > Open Anyway**.
+
+To build and install from source instead, follow the steps below and then run `./install.sh`.
+
 ## Build from source
 
 ```bash
@@ -35,9 +43,7 @@ cmake --build build --target VoltVox --config Release -j8
 
 The application is built at `build/VoltVox_artefacts/Release/VoltVox.app`. If you cloned without `--recursive`, run `git submodule update --init --recursive` first.
 
-No prebuilt release is published yet.
-
-To install the app:
+To install a local build:
 
 ```bash
 ./install.sh
