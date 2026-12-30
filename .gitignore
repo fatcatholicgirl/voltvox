@@ -1,0 +1,16 @@
+# build output
+build/
+cmake-build-*/
+*.xcuserstate
+xcuserdata/
+
+# macOS
+.DS_Store
+
+# editor
+.vscode/
+.idea/
+*.swp
+
+# local test artefacts
+*.vvox
