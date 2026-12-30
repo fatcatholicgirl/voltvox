@@ -56,7 +56,7 @@ Requires Xcode command-line tools (clang 14) and CMake ≥ 3.22 (`pip3 install -
 JUCE 8.0.4 lives in `third_party/juce`; VST2 headers in `third_party/vst2sdk-compat`.
 
 ```bash
-git clone --recursive https://github.com/<you>/VoltVox.git
+git clone --recursive https://github.com/fatcatholicgirl/voltvox.git
 cd VoltVox
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target VoltVox -j8     # -> build/VoltVox_artefacts/Release/VoltVox.app
