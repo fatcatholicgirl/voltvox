@@ -105,6 +105,8 @@ void VocalChain::prepare (double sr, int maxBlockSize, int numChannels)
     sampleRate = sr;
     maxBlock   = std::max (1, maxBlockSize);
     channels   = std::max (1, std::min (2, numChannels));
+    params     = pendingParams.load();
+    paramsDirty.store (false, std::memory_order_relaxed);
 
     // Always allocate for the maximum channel count (2) so numChannels may vary per call.
     const int nAlloc = 2;
@@ -186,8 +188,8 @@ void VocalChain::reset()
 
 void VocalChain::setParams (const VocalChainParams& p)
 {
-    params = p;                                             // plain copy
-    paramsDirty.store (true, std::memory_order_release);     // atomic publish
+    pendingParams.store (p);
+    paramsDirty.store (true, std::memory_order_release);
 }
 
 //===========================================================================================
@@ -542,6 +544,8 @@ void VocalChain::process (float* const* io, int numChannels, int numSamples)
 
     // ---- block-start: pick up parameter / sample-rate changes ----
     const bool dirty = paramsDirty.exchange (false, std::memory_order_acquire);
+    if (dirty)
+        params = pendingParams.load();
     if (dirty || srLastUpdated != sampleRate)
     {
         const bool delayOff  = prevParams.delayOn  && !params.delayOn;
@@ -766,28 +770,29 @@ void VocalChain::getEqBands (float* gainsDb, float* freqs, float* qs, int& n) co
 {
     n = 5;
     const float shelfQ = 0.70710678f;
+    const VocalChainParams p = pendingParams.load();
     if (gainsDb)
     {
-        gainsDb[0] = params.eqLowGainDb;
-        gainsDb[1] = params.eqMid1GainDb;
-        gainsDb[2] = params.eqMid2GainDb;
-        gainsDb[3] = params.eqMid3GainDb;
-        gainsDb[4] = params.eqHighGainDb;
+        gainsDb[0] = p.eqLowGainDb;
+        gainsDb[1] = p.eqMid1GainDb;
+        gainsDb[2] = p.eqMid2GainDb;
+        gainsDb[3] = p.eqMid3GainDb;
+        gainsDb[4] = p.eqHighGainDb;
     }
     if (freqs)
     {
-        freqs[0] = params.eqLowFreq;
-        freqs[1] = params.eqMid1Freq;
-        freqs[2] = params.eqMid2Freq;
-        freqs[3] = params.eqMid3Freq;
-        freqs[4] = params.eqHighFreq;
+        freqs[0] = p.eqLowFreq;
+        freqs[1] = p.eqMid1Freq;
+        freqs[2] = p.eqMid2Freq;
+        freqs[3] = p.eqMid3Freq;
+        freqs[4] = p.eqHighFreq;
     }
     if (qs)
     {
         qs[0] = shelfQ;
-        qs[1] = params.eqMid1Q;
-        qs[2] = params.eqMid2Q;
-        qs[3] = params.eqMid3Q;
+        qs[1] = p.eqMid1Q;
+        qs[2] = p.eqMid2Q;
+        qs[3] = p.eqMid3Q;
         qs[4] = shelfQ;
     }
 }

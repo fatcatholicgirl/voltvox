@@ -491,12 +491,15 @@ void parseImpl (const uint8_t* data, size_t size, PresetFile& f)
         i += 8;
         if (len > size - i)
         {
-            // tolerate a truncated last chunk but remember it
             if (std::memcmp (tag, "FLdt", 4) == 0)
             {
                 parseEventStream (data + i, size - i, f);
                 sawDt = true;
                 f.error = "truncated FLdt chunk";
+            }
+            else if (f.error.empty())
+            {
+                f.error = "truncated chunk";
             }
             break;
         }
@@ -508,7 +511,7 @@ void parseImpl (const uint8_t* data, size_t size, PresetFile& f)
         i += len;
     }
     if (! sawDt && f.error.empty()) f.error = "no FLdt chunk";
-    f.valid = sawDt;
+    f.valid = sawDt && f.error.empty();
 }
 
 // ---------------------------------------------------------------------------
@@ -518,8 +521,8 @@ void parseImpl (const uint8_t* data, size_t size, PresetFile& f)
 // VST path) or as 0..1000 thousandths (the native FL plugins in every file we
 // have).  Every value in the 13 real files is <= 1000, so pick the scale from
 // the magnitude: values within 0..1000 are treated as thousandths, larger ones
-// as 16-bit.  (Dividing the observed 0..1000 values by 65535 the way the task
-// text suggests would report every knob as ~1% and is clearly not right.)
+// as 16-bit.  Dividing the observed 0..1000 values by 65535 would report every
+// knob as about 1%, which does not match the files.
 inline double knobFull (int32_t maxAbs) { return maxAbs <= 1000 ? 1000.0 : 65535.0; }
 
 int32_t maxAbsOf (const int32_t* v, size_t n)
@@ -706,6 +709,8 @@ std::vector<uint8_t> serialise (const PresetFile& file)
             raw.reserve (52);
             for (size_t k = 0; k < 13; ++k) putI32 (raw, blk[k]);
             putEvent (dt, 0xD4, raw.data(), raw.size());
+            if (! s.paramsNew.empty())
+                putEvent (dt, 0xD5, s.paramsNew.data(), s.paramsNew.size());
         }
 
         std::vector<uint8_t> out;

@@ -6,6 +6,7 @@
 #include "Dsp/VocalChain.h"
 #include "Dsp/StutterEngine.h"
 #include "Dsp/Slicer.h"
+#include "Util/SeqLock.h"
 
 class PluginHost;
 
@@ -37,6 +38,8 @@ public:
     bool isPlaying() const { return playing.load(); }
     void setRecording (bool shouldRecord);
     bool isRecording() const { return recording.load(); }
+    bool consumeRecordLimitReached() { return recordLimitReached.exchange (false); }
+    static constexpr double kMaxRecordSeconds = 300.0;   // 5 minutes per take
     void setPositionSeconds (double seconds);
     double getPositionSeconds() const;
     void setLoop (bool enabled, double startSec, double endSec);
@@ -158,8 +161,9 @@ private:
     vv::VocalChainParams chainParams;
     vv::VocalChain vocalChain, monitorChain;
     vv::StutterEngine vocalStutter, beatStutter;
-    vv::ChopPattern chopPattern;
+    vv::SeqLock<vv::ChopPattern> chopPattern;
     std::atomic<int> chopTarget { 2 };
+    std::atomic<bool> recordLimitReached { false };
     juce::AudioBuffer<float> vocalBuf, monitorBuf, beatBuf;
     bool beatBufReady = false;
     std::vector<int> slicesVox, slicesBeat;
