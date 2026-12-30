@@ -6,6 +6,7 @@
 #include <cmath>
 #include <atomic>
 #include <cstring>
+#include "../Util/SeqLock.h"
 
 namespace vv
 {
@@ -66,7 +67,7 @@ class VocalChain
 public:
     void prepare (double sampleRate, int maxBlockSize, int numChannels);
     void reset();
-    void setParams (const VocalChainParams& p);      // audio-thread safe (plain copy + atomic publish)
+    void setParams (const VocalChainParams& p);      // UI thread: seqlock publish, audio thread copies a snapshot
     const VocalChainParams& getParams() const { return params; }
     void process (float* const* io, int numChannels, int numSamples);
     float getCompGainReductionDb() const { return compGR.load (std::memory_order_relaxed); }
@@ -99,8 +100,9 @@ private:
     double sampleRate = 48000.0;
     int maxBlock = 512;
     int channels = 2;
-    VocalChainParams params;
+    VocalChainParams params;                         // audio-thread snapshot
     VocalChainParams prevParams;
+    SeqLock<VocalChainParams> pendingParams;         // written by the UI thread
     bool prepared = false;
 
     // per-channel filter state

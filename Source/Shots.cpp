@@ -202,7 +202,7 @@ juce::Image makeAdCard (const juce::Image& appShot, const juce::Image& icon)
         "UA Volt auto-detect \xc2\xb7 48 kHz / 128 \xc2\xb7 11 ms round-trip",
         "Vocal chain: gate, EQ, de-esser, comp, sat, delay, reverb",
         "FL-style auto chop & stutter: 16-step grid, 10 patterns",
-        "VST3 / VST / AU inserts \xe2\x80\x94 opens FL Studio .fst presets",
+        "VST3 / AU inserts \xe2\x80\x94 opens FL Studio .fst presets",
         "Low CPU: ~2% idle \xc2\xb7 55 MB RAM \xc2\xb7 macOS 12+"
     };
     float y = 250.0f;
@@ -248,7 +248,12 @@ int runVoltVoxShots (const juce::String& outDir)
 
         // FST import report dialog (real AlertWindow snapshot) -- rendered before the demo session is loaded
         {
-            auto fstFile = juce::File ("/Users/bambi/Desktop/vocals presets/Gamo - Main Vocals.fst");
+            auto fstFile = juce::File::getCurrentWorkingDirectory().getChildFile ("tests/fixtures/chain-delay.fst");
+            if (! fstFile.existsAsFile())
+                fstFile = juce::File::getSpecialLocation (juce::File::currentExecutableFile)
+                              .getParentDirectory().getParentDirectory().getParentDirectory()
+                              .getParentDirectory().getParentDirectory()
+                              .getChildFile ("tests/fixtures/chain-delay.fst");
             if (fstFile.existsAsFile())
             {
                 const auto text = mc.importFstFile (fstFile, false);
@@ -279,12 +284,14 @@ int runVoltVoxShots (const juce::String& outDir)
         saveImage (crop (hero3x, { 0, 60 * 3, 216 * 3, 780 * 3 }), dir.getChildFile ("voltvox-input-closeup.png"));
 
         juce::Image icon;
-        auto iconFile = juce::File::getSpecialLocation (juce::File::currentExecutableFile)
-                            .getParentDirectory().getParentDirectory().getChildFile ("Resources/Icon.icns");
-        juce::ignoreUnused (iconFile);
-        icon = juce::ImageFileFormat::loadFrom (juce::File ("/Users/bambi/VoltVox/Source/AppIcon.png"));
+        auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+        auto bundleIcon = exe.getParentDirectory().getParentDirectory().getChildFile ("Resources/Icon.icns");
+        icon = juce::ImageFileFormat::loadFrom (bundleIcon);
         if (! icon.isValid())
-            icon = juce::ImageFileFormat::loadFrom (juce::File ("/Users/bambi/VoltVox/build/VoltVox_artefacts/Release/VoltVox.app/Contents/Resources/Icon.icns"));
+        {
+            auto sourceIcon = juce::File::getCurrentWorkingDirectory().getChildFile ("Source/AppIcon.png");
+            icon = juce::ImageFileFormat::loadFrom (sourceIcon);
+        }
         saveImage (makeAdCard (hero2x, icon), dir.getChildFile ("voltvox-ad-card-1200x630.png"));
 
         for (const auto& f : dir.findChildFiles (juce::File::findFiles, false, "*.png"))

@@ -231,6 +231,45 @@ int runVoltVoxEngineTests()
         engine.stop();
     }
 
+    // ---------------------------------------------------------------------------------------
+    std::printf ("\n-- Delay tail survives silent gaps in the vocal\n");
+    {
+        auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("voltvox_engine_tests");
+        tmp.createDirectory();
+        auto vocalFile = tmp.getChildFile ("short-vocal.wav");
+        auto outFile = tmp.getChildFile ("tail-export.wav");
+        writeTone (vocalFile, 48000.0, 0.20, 440.0, 0.35f, 1);
+
+        AudioEngine engine (host);
+        auto& cb = static_cast<juce::AudioIODeviceCallback&> (engine);
+        juce::BigInteger onlyInput1; onlyInput1.setBit (0);
+        FakeAudioDevice dev (onlyInput1);
+        cb.audioDeviceAboutToStart (&dev);
+
+        vv::VocalChainParams p = transparentParams();
+        p.delayOn = true; p.delayTimeMs = 90.0f; p.delayFeedback = 0.5f; p.delayMix = 0.7f; p.delayPingPong = false;
+        engine.setChainParams (p);
+        engine.setBeatGain (0.0f);
+        check (engine.addTakeFromFile (vocalFile), "short vocal loaded");
+        check (! engine.isPlaying(), "transport stopped before tail export");
+        check (engine.exportMix (outFile, 0.0, 0.70, true), "tail export returned true");
+
+        juce::AudioFormatManager fm; fm.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (outFile));
+        check (r != nullptr, "tail export is readable");
+        if (r != nullptr)
+        {
+            juce::AudioBuffer<float> buf (2, (int) r->lengthInSamples);
+            r->read (&buf, 0, (int) r->lengthInSamples, 0, true, true);
+            const int tailStart = (int) (0.30 * r->sampleRate);
+            float tailPeak = 0.0f;
+            if (tailStart < buf.getNumSamples())
+                tailPeak = buf.getMagnitude (0, tailStart, buf.getNumSamples() - tailStart);
+            std::printf ("     tail peak after 0.30 s: %.4f\n", tailPeak);
+            check (tailPeak > 0.01f, "exported mix keeps the delay tail after the vocal ends");
+        }
+    }
+
     std::printf ("\n=== %s ===\n", failures == 0 ? "ENGINE TESTS PASSED" : "ENGINE TESTS FAILED");
     std::fflush (stdout);
     return failures;

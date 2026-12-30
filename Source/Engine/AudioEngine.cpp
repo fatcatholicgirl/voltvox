@@ -213,7 +213,7 @@ void AudioEngine::prepareInternal (double sr, int maxBlock)
     beatBufReady = beatBuf.getNumSamples() >= currentBlockSize;
 
     // re-render beat at the new rate if needed: stored beat is at the previous rate
-    const int cap = (int) (sr * 300.0);
+    const int cap = (int) (sr * kMaxRecordSeconds);
     if (recBuffer.getNumSamples() < cap)
         recBuffer.setSize (1, cap, false, true, true);
     recCapacity = cap;
@@ -288,6 +288,12 @@ void AudioEngine::processBlock (const float* const* in, int numIn, float* const*
                 dst[wp + i] = in[inCh][i];
             recWritePos = wp + n;
         }
+        else
+        {
+            // Five-minute buffer is full: keep the samples already captured and
+            // let the UI stop the take. Further input is not recorded.
+            recordLimitReached = true;
+        }
     }
 
     // ------------------------- transport playback -------------------------
@@ -326,14 +332,18 @@ void AudioEngine::processBlock (const float* const* in, int numIn, float* const*
         }
 
         // vocal processing: chain -> chop/stutter -> inserts
-        if (! vocalSilent)
+        // Always run the chain while the transport is moving so delay and reverb
+        // tails keep ringing after the dry vocal goes silent.
+        const vv::ChopPattern pattern = chopPattern.load();
+        if (vocalBuf.getNumSamples() >= n)
         {
             vocalChain.process (vocalBuf.getArrayOfWritePointers(), 2, n);
             vocalStutter.setBypass (false);
             const double beatPos = (double) pos / sr * bpm / 60.0;
             if ((chopTarget.load() & 1) != 0)
-                vocalStutter.process (vocalBuf.getArrayOfWritePointers(), 2, n, beatPos, bpm, chopPattern);
+                vocalStutter.process (vocalBuf.getArrayOfWritePointers(), 2, n, beatPos, bpm, pattern);
             host.getRack().process (vocalBuf, 0, n);
+            vocalSilent = false;
         }
 
         // beat playback + beat chop
@@ -358,7 +368,7 @@ void AudioEngine::processBlock (const float* const* in, int numIn, float* const*
             }
             const double beatPos = (double) pos / sr * bpm / 60.0;
             if ((chopTarget.load() & 2) != 0)
-                beatStutter.process (beatBuf.getArrayOfWritePointers(), 2, n, beatPos, bpm, chopPattern);
+                beatStutter.process (beatBuf.getArrayOfWritePointers(), 2, n, beatPos, bpm, pattern);
         }
 
         // mix
@@ -461,6 +471,7 @@ void AudioEngine::setRecording (bool shouldRecord)
             return;
         }
         recWritePos = 0;
+        recordLimitReached = false;
         recording = true;
         playing = true;
     }
@@ -704,7 +715,7 @@ void AudioEngine::renameTake (int index, const juce::String& newName)
 // ---------------------------------------------------------------- processing params
 void AudioEngine::setChopPattern (const vv::ChopPattern& p, int target)
 {
-    chopPattern = p;
+    chopPattern.store (p);
     chopTarget = target;
 }
 

@@ -33,6 +33,7 @@ target_sources(VoltVox PRIVATE
     Source/Dsp/Slicer.cpp
     Source/Engine/AudioEngine.cpp
     Source/Plugins/PluginHost.cpp
+    Source/Plugins/PluginPreset.cpp
     Source/Presets/FstPreset.cpp
     Source/Presets/FstTranslator.cpp
     Source/UI/UIParts.cpp
@@ -41,7 +42,6 @@ target_sources(VoltVox PRIVATE
 
 target_include_directories(VoltVox PRIVATE
     Source
-    third_party/vst2sdk-compat
 )
 
 target_compile_definitions(VoltVox PRIVATE
@@ -50,7 +50,7 @@ target_compile_definitions(VoltVox PRIVATE
     JUCE_STANDALONE_APPLICATION=1
     JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_PLUGINHOST_VST3=1
-    JUCE_PLUGINHOST_VST=1
+    JUCE_PLUGINHOST_VST=0
     JUCE_PLUGINHOST_AU=1
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
@@ -81,9 +81,14 @@ function(voltvox_test name)
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
-voltvox_test(test_vocalchain tests/test_vocalchain.cpp Source/Dsp/VocalChain.cpp)
-voltvox_test(test_chop       tests/test_chop.cpp       Source/Dsp/StutterEngine.cpp Source/Dsp/Slicer.cpp)
-voltvox_test(test_fst        tests/test_fst.cpp        Source/Presets/FstPreset.cpp)
+voltvox_test(test_vocalchain    tests/test_vocalchain.cpp Source/Dsp/VocalChain.cpp)
+voltvox_test(test_chop          tests/test_chop.cpp       Source/Dsp/StutterEngine.cpp Source/Dsp/Slicer.cpp)
+voltvox_test(test_pluginpreset  tests/test_pluginpreset.cpp Source/Plugins/PluginPreset.cpp)
+
+add_executable(test_fst EXCLUDE_FROM_ALL tests/test_fst.cpp Source/Presets/FstPreset.cpp)
+target_include_directories(test_fst PRIVATE Source)
+target_compile_options(test_fst PRIVATE -std=c++17 -O2)
+add_test(NAME test_fst COMMAND test_fst ${CMAKE_SOURCE_DIR}/tests/fixtures)
 
 # Engine regression tests run inside the app binary (need JUCE + a fake Core Audio device)
 add_test(NAME test_engine COMMAND $<TARGET_FILE:VoltVox> --enginetest)

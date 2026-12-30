@@ -1,6 +1,6 @@
 // Standalone test for vv::VocalChain (no framework, no external deps).
 // Build:  clang++ -std=c++17 -O2 -o /tmp/test_vocalchain \
-//             /Users/bambi/VoltVox/tests/test_vocalchain.cpp /Users/bambi/VoltVox/Source/Dsp/VocalChain.cpp
+//             tests/test_vocalchain.cpp Source/Dsp/VocalChain.cpp
 #include "../Source/Dsp/VocalChain.h"
 #include <cstdio>
 #include <cmath>
@@ -464,6 +464,38 @@ int main()
                                            : (std::fabs (decayDb + expectDb) < expectDb * 0.45 + 6.0);
             check (ok, "reverb decay matches reverbSize (size " + std::to_string (size) + ")");
         }
+    }
+
+    // ---------------------------------------------------------------- delay tail on silence
+    {
+        std::printf ("(f2) delay tail continues after the dry input goes silent\n");
+        VocalChainParams p;
+        p.gateOn = p.hpfOn = p.eqOn = p.deEssOn = p.compOn = p.satOn = false;
+        p.limiterOn = false;
+        p.delayOn = true; p.delayTimeMs = 80.0f; p.delayFeedback = 0.45f; p.delayMix = 0.6f; p.delayPingPong = false;
+        p.reverbOn = false;
+        VocalChain vc; vc.prepare (kSR, kBlock, 2); vc.setParams (p); vc.reset();
+        std::vector<float> l (kBlock), r (kBlock);
+        float tailPeak = 0.0f;
+        const int burst = (int) (0.05 * kSR);
+        const int total = (int) (0.40 * kSR);
+        for (int pos = 0; pos < total; pos += kBlock)
+        {
+            const int n = std::min (kBlock, total - pos);
+            for (int i = 0; i < n; ++i)
+            {
+                const int t = pos + i;
+                const float s = (t < burst) ? 0.4f * (float) std::sin (2.0 * kPi * 440.0 * t / kSR) : 0.0f;
+                l[(size_t) i] = s; r[(size_t) i] = s;
+            }
+            float* io[2] = { l.data(), r.data() };
+            vc.process (io, 2, n);
+            for (int i = 0; i < n; ++i)
+                if (pos + i > burst + (int) (0.08 * kSR))
+                    tailPeak = std::max (tailPeak, std::fabs (l[(size_t) i]));
+        }
+        std::printf ("  tail peak after dry input ended: %.4f\n", tailPeak);
+        check (tailPeak > 0.01f, "delay tail is still audible after the dry vocal goes silent");
     }
 
     // ---------------------------------------------------------------- (g) performance

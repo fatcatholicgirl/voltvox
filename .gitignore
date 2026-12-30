@@ -1,16 +1,23 @@
 # build output
 build/
 cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json
+*.o
+*.a
+
+# Xcode / macOS
+.DS_Store
 *.xcuserstate
 xcuserdata/
-
-# macOS
-.DS_Store
+DerivedData/
 
 # editor
 .vscode/
 .idea/
 *.swp
+*~
 
-# local test artefacts
+# local session files
 *.vvox

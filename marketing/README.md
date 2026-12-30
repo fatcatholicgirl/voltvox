@@ -12,6 +12,7 @@ Rendered offscreen from the real app (`VoltVox --shots`) with a populated demo s
 | voltvox-chain-closeup.png | 1044x2340 | vocal chain + insert rack close-up |
 | voltvox-input-closeup.png | 648x2340 | UA Volt input / takes panel close-up |
 | voltvox-fst-import.png | 1640x1200 | FL Studio .fst import report dialog |
-| voltvox-appicon-1024.png | 1024x1024 | app icon |
+
+The application icon lives at `Source/AppIcon.png`.
 
 Regenerate: `build/VoltVox_artefacts/Release/VoltVox.app/Contents/MacOS/VoltVox --shots ~/VoltVox/marketing`

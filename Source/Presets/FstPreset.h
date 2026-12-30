@@ -50,7 +50,7 @@ struct PresetFile
 PresetFile parse (const uint8_t* data, size_t size);
 PresetFile loadFile (const std::string& path);
 
-// Serialises a minimal FLhd/FLdt container holding the given slots (legacy 0xD4 blocks only).
+// Serialises a minimal FLhd/FLdt container holding the given slots (0xD4 blocks and 0xD5 state).
 // Lets VoltVox-written chain presets be re-opened by this reader and by FL-style tools.
 std::vector<uint8_t> serialise (const PresetFile& file);
 bool saveFile (const PresetFile& file, const std::string& path);

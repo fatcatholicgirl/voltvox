@@ -1,97 +1,104 @@
-# VoltVox — lightweight vocal chop DAW (macOS 12.6.5, Intel)
+# VoltVox
 
-![VoltVox](marketing/voltvox-hero-1400x900.png)
+[![build](https://github.com/fatcatholicgirl/voltvox/actions/workflows/build.yml/badge.svg)](https://github.com/fatcatholicgirl/voltvox/actions/workflows/build.yml)
 
-<p align="center"><img src="marketing/voltvox-ad-card-1200x630.png" width="720" alt="VoltVox ad card"></p>
+VoltVox is a lightweight vocal recording DAW for macOS, written in C++17 with JUCE 8. I built it so vocalists could record over a beat, monitor through effects, and import FL Studio vocal presets on an older Intel Mac.
 
-A low-CPU DAW built for one job: recording vocals over beats and engineering them live and after the
-session. Built with JUCE 8 (C++17), native CoreAudio, ~40 MB RAM and ~2 % idle CPU.
+![VoltVox main window](marketing/voltvox-hero-1400x900.png)
 
-## What it does
+## Features
 
-**Recording**
-- UA Volt auto-detection: on launch VoltVox picks the "Volt" device (tested with **Volt 1 Gen 2**, 48 kHz / 128 samples = 11.6 ms round trip).
-  Input combo: ch 1 = XLR mic, ch 2 = 1/4" instrument/line; sample rate 44.1/48/88.2/96 k, buffer 64–1024.
-- Monitor toggle (`M`) hears yourself through the vocal chain (gate → HPF → EQ → de-esser → comp → sat → delay → reverb → limiter).
-- Arm `REC` (`R`), play (`Space`). Each pass is kept as a take (32-bit float WAV saved to `~/Music/VoltVox/Takes`), pick takes in the left list, delete, or load a vocal WAV/AIFF/MP3/FLAC with "Load vocal WAV…".
-- Beat: "Beat…" button or drag-drop any WAV/AIFF/MP3/FLAC/M4A onto the window; loop region, click track, tempo 40–240 BPM.
+- **Recording:** Selects a Universal Audio Volt interface when one is present and defaults to 48 kHz with a 128-sample buffer when the device supports it. Records takes as 32-bit float WAV files. Beat import by drag and drop, looping, a click track, and tempo from 40 to 240 BPM.
+- **Vocal effects:** Noise gate, high-pass filter, five-band EQ, de-esser, compressor, saturation, tempo-synced delay, reverb and limiter, available during live monitoring and playback.
+- **Plugin hosting:** Six insert slots for VST3 and Audio Unit plugins, with scanning, drag-and-drop installation and `.vstpreset` loading. Plugins run in-process: a crashing plugin can take the app down. Non-finite samples are replaced with silence.
+- **Chop and stutter:** A 16-step grid at 1/8, 1/16 or 1/32 notes, ten pattern presets, and automatic pattern generation from detected transients. Applies to the vocal, the beat or both.
+- **FL Studio preset import:** Reads `.fst` files, translates supported FL effects to the built-in chain, matches wrapped plugins to installed plugins, and shows a report of what was mapped or skipped.
+- **Sessions and export:** Saves and opens `.vvox` sessions and exports a 24-bit WAV mix.
 
-**Vocal engineering**
-- Built-in chain (zero-latency, ~60× realtime on this Mac): noise gate, HPF, 5-band EQ (low shelf, 3 bells, high shelf), de-esser,
-  compressor with GR meter, saturator, tempo delay (ping-pong + tone), FDN reverb, master limiter, input trim.
-- 6 insert slots for **VST3, VST2 and AU** plugins on the vocal bus: `+ Add plugin` (searchable list) → `UI` opens the plugin window, `Pre` loads
-  `.vstpreset` / `.fxp` / `.fxb`, `Pass` bypasses, `×` removes. Plugins crashing or returning silence are tolerated (dry fallback, NaN scrub).
-- `Plugins` opens the manager (search 128 plugins found here, rescan, add plugin file). Dragging a `.vst3/.vst/.component` onto the window
-  installs it into `~/Library/Audio/Plug-Ins/...` and rescans it.
-- `Export…` bounces the mix to 24-bit WAV (beat + processed vocal, master limiter, chop applied).
+## Requirements
 
-**FL-style auto chop / stutter**
-- 16-step pattern grid at 1/8, 1/16 or 1/32, per-step ops: Play, Gate, Stutter, Stutter-Reverse, Reverse, Tape-Stop, Backspin,
-  Pitch-Up/Down, Bitcrush. Click a step to cycle forward, right-click to cycle back. Stutter window 1/32…1/4 beat.
-- 10 pattern presets (Stutter 1/8, Stutter 1/16, Gate 1/16, Tape Stop, Backspin, Reverse Swell, Pitch Bounce, Glitch Chaos, Chopped Break, Bitcrush Stutter).
-- `AUTO CHOP`: spectral-flux transient detection on the vocal (or beat) → slice markers drawn on the waveform → a chop pattern is generated
-  from the detected transients (6 styles: Stutter Chops, Gate Chops, Reverse Hits, Pitch Up Bounce, Tape Stop Out, Glitch Chaos).
-  Target: Vocal / Beat / both. Tempo-synced to the transport.
+- macOS 12 or later on an Intel Mac. Developed and tested on a 2015 MacBook running macOS 12.6.5, with a Universal Audio Volt 1 Gen 2.
+- To build: Xcode Command Line Tools, CMake 3.22 or later, and Git.
+- The default build is `x86_64` only. Apple silicon support has not been verified.
 
-**FL Studio `.fst` presets**
-- `FST…` loads FL's `FLhd/FLdt` state files. Native FL effects are translated to the built-in chain:
-  Fruity Parametric EQ 2 (7-band state decoded), Fruity Compressor, Fruity Limiter, Fruity Reeverb 2, Fruity Delay 2/3 + Delay Bank,
-  Soundgoodizer, Maximus, Fruity Chorus/Flangus. Pitcher → looks for an installed Antares Auto-Tune.
-- Fruity Wrapper slots are matched against your installed plugins (e.g. Auto-Tune Evo VST → **Auto-Tune Artist VST3**, state applied) and
-  dropped into the next free insert slot. Uninstalled wrappers (e.g. Waves shells) are reported as "not installed".
-- A dialog lists every mapping/skip; all 13 presets in `~/Desktop/vocals presets` import. Imported chains are a best-effort translation
-  (FL's native DSP is approximated by the built-in blocks), so check the report and tweak.
-
-**Session**
-- `Save` / `Open` (`.vvox`): tempo, loop, position, beat + take file references, full chain settings, chop pattern and slices and insert
-  plugin names/states.
-
-**Low CPU**
-- Parameter values are plain floats pushed once per block; no allocations in the audio callback; pattern engine runs ~1500× realtime;
-  UI timer at 20 Hz with repaint throttling.
-
-## Build & install
-
-Requires Xcode command-line tools (clang 14) and CMake ≥ 3.22 (`pip3 install --user cmake`).
-JUCE 8.0.4 lives in `third_party/juce`; VST2 headers in `third_party/vst2sdk-compat`.
+## Build from source
 
 ```bash
+xcode-select --install
+brew install cmake
+
 git clone --recursive https://github.com/fatcatholicgirl/voltvox.git
-cd VoltVox
+cd voltvox
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --target VoltVox -j8     # -> build/VoltVox_artefacts/Release/VoltVox.app
-./install.sh                                 # copies to /Applications (or ~/Applications)
+cmake --build build --target VoltVox --config Release -j8
 ```
 
-If you cloned without `--recursive`: `git submodule update --init --recursive` (JUCE 8.0.4 lives in `third_party/juce`).
+The application is built at `build/VoltVox_artefacts/Release/VoltVox.app`. If you cloned without `--recursive`, run `git submodule update --init --recursive` first.
 
-Tests (headless):
+No prebuilt release is published yet.
+
+To install the app:
 
 ```bash
-make test_vocalchain test_chop test_fst && ctest
-./VoltVox_artefacts/Release/VoltVox.app/Contents/MacOS/VoltVox --selftest   # device, record, chop, bounce, FST import
-./VoltVox_artefacts/Release/VoltVox.app/Contents/MacOS/VoltVox --dumpui     # UI layout dump + session round-trip
+./install.sh
 ```
 
-## Layout
+The script asks before quitting a running copy, then copies the build to `/Applications` (or `~/Applications` if `/Applications` is not writable). It also clears the quarantine attribute on that locally built copy so macOS will open it.
 
+## Using VoltVox
+
+1. Load a beat with **Beat…** or drag an audio file onto the window.
+2. Select your audio input and press **M** to monitor through the vocal effects.
+3. Press **R** to arm recording and **Space** to play or stop. Takes are saved to `~/Music/VoltVox/Takes`.
+4. Adjust the vocal chain, add plugins to the insert rack, or import an FL Studio preset with **FST…**.
+5. Choose a chop pattern or click **AUTO CHOP**, then use **Save** or **Export…**.
+
+## Performance
+
+On a 2015 MacBook with a Volt 1 Gen 2, VoltVox uses about 55 MB of RAM and about 2% CPU when idle. At 48 kHz with a 128-sample buffer the reported round-trip latency is about 11 ms.
+
+## Project structure
+
+```text
+Source/Engine/      Audio devices, transport, recording and export
+Source/Dsp/         Vocal effects, transient detection, chop and stutter
+Source/Plugins/     Plugin scanning, hosting and insert rack
+Source/Presets/     FL Studio .fst reader and effect translation
+Source/UI/          Application interface
+tests/              Standalone tests and portable .fst fixtures
+third_party/juce/   JUCE 8.0.4 submodule
+marketing/          Screenshots generated by the app
 ```
-Source/Dsp/       VocalChain (gate/EQ/de-ess/comp/sat/delay/reverb/limiter), StutterEngine (time-warp chop), Slicer (onsets)
-Source/Presets/   FstPreset (FL .fst reader + parameter decoders), FstTranslator (FL → VoltVox mapping)
-Source/Plugins/   PluginHost (VST3/VST2/AU hosting, scanning, insert rack, .vstpreset/.fxp loading)
-Source/Engine/    AudioEngine (CoreAudio device, transport, recording, bounce)
-Source/UI/        MainComponent + panels
-tests/            standalone C++ tests for DSP and FST parsing
+
+## Tests
+
+```bash
+cmake --build build --target test_vocalchain test_chop test_fst test_pluginpreset --config Release -j8
+ctest --test-dir build --output-on-failure
 ```
 
-## Repository layout / credits
-- `Source/` app code, `tests/` standalone C++ tests, `marketing/` screenshots.
-- `third_party/juce` — JUCE 8.0.4 git submodule (juce-framework/JUCE).
-- `third_party/vst2sdk-compat` — VST 2.4 interface headers for VST2 hosting.
-- Licence: MIT (see `LICENSE`).
+The application also includes a self-test and an engine regression test:
 
-## Known limits
-- VST2 hosting needs the SDK headers in `third_party/vst2sdk-compat` (present). Builds are x86_64 (this Mac).
-- FL's native plugins (Maximus, Pitcher, Phaser) have no exact DSP equivalents here; they are approximated (Pitcher defers to Antares Auto-Tune).
-- `.fst` parameter decoding is heuristic for Reeverb/Delay/Limiter/Compressor (documented in `FstPreset.cpp`).
-- No MIDI/instrument tracks, no undo history, single vocal track + single beat track by design.
+```bash
+./build/VoltVox_artefacts/Release/VoltVox.app/Contents/MacOS/VoltVox --selftest
+./build/VoltVox_artefacts/Release/VoltVox.app/Contents/MacOS/VoltVox --enginetest
+./build/VoltVox_artefacts/Release/VoltVox.app/Contents/MacOS/VoltVox --dumpui
+```
+
+`--selftest` skips hardware checks when no audio device is present. Set `VOLTVOX_REQUIRE_HARDWARE=1` to require a device. An optional folder of extra `.fst` files can be passed to `test_fst` as a second argument.
+
+## Known limitations
+
+- Designed for one vocal track and one beat track. No MIDI or instrument tracks, and no undo history.
+- Plugin hosting is VST3 and Audio Units. VST2 is not supported.
+- Plugins run in the VoltVox process. There is no crash isolation.
+- FL Studio import is a best-effort translation. FL's native effects are approximated, and Pitcher looks for an installed Auto-Tune plugin.
+- Recordings are limited to five minutes per take. When the buffer fills, recording stops and the take is kept.
+
+## Author
+
+James Kahl (bambi) — [GitHub](https://github.com/fatcatholicgirl).
+
+## License
+
+VoltVox is licensed under the [GNU Affero General Public License v3.0](LICENSE). JUCE 8 is used under its AGPLv3 option. See [third-party notices](THIRD_PARTY_NOTICES.md).

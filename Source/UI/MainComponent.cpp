@@ -586,7 +586,7 @@ void MainComponent::buildInsertsPanel()
 
     insertContent.setSize (326, 6 * 34 + 92);
     auto* title = new juce::Label();
-    title->setText ("INSERT RACK  (VST3 / VST / AU on the vocal bus)", juce::dontSendNotification);
+    title->setText ("INSERT RACK  (VST3 / AU on the vocal bus)", juce::dontSendNotification);
     title->setFont (vvui::font (11.0f, true));
     title->setColour (juce::Label::textColourId, kAccent);
     title->setBounds (4, 2, 320, 16);
@@ -628,9 +628,9 @@ void MainComponent::buildInsertsPanel()
     addPluginButton.setBounds (4, 22 + 6 * 32, 140, 24);
     insertContent.addAndMakeVisible (addPluginButton);
 
-    addPluginFileButton.setButtonText (vv::utf8 ("Add .vst3/.vst…"));
+    addPluginFileButton.setButtonText (vv::utf8 ("Add .vst3/.component…"));
     addPluginFileButton.onClick = [this] { loadPluginFileIntoApp(); };
-    addPluginFileButton.setBounds (150, 22 + 6 * 32, 120, 24);
+    addPluginFileButton.setBounds (148, 22 + 6 * 32, 170, 24);
     insertContent.addAndMakeVisible (addPluginFileButton);
 
     openFstButton.setButtonText (vv::utf8 ("Open .fst preset…"));
@@ -692,7 +692,7 @@ void MainComponent::showAddPluginMenu (int targetSlot)
 
 void MainComponent::loadPresetIntoSlot (int slot)
 {
-    auto chooser = std::make_shared<juce::FileChooser> ("Load plugin preset (.vstpreset, .fxp, .fxb, or .fst chain)", juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.vstpreset;*.fxp;*.fxb;*.fst");
+    auto chooser = std::make_shared<juce::FileChooser> ("Load plugin preset (.vstpreset, .fxp, or .fst chain)", juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.vstpreset;*.fxp;*.fst");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this, chooser, slot] (const juce::FileChooser& fc)
     {
@@ -707,7 +707,7 @@ void MainComponent::loadPresetIntoSlot (int slot)
 
 void MainComponent::loadPluginFileIntoApp()
 {
-    auto chooser = std::make_shared<juce::FileChooser> ("Add a VST3 / VST / AU plugin", juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.vst3;*.vst;*.component");
+    auto chooser = std::make_shared<juce::FileChooser> ("Add a VST3 / AU plugin", juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.vst3;*.component");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectDirectories,
                           [this, chooser] (const juce::FileChooser& fc)
     {
@@ -881,8 +881,8 @@ bool MainComponent::handleDroppedFiles (const juce::StringArray& files)
         const juce::File f (path);
         const auto ext = f.getFileExtension().toLowerCase();
         if (ext == ".fst") { auto preset = vv::fst::loadFile (f.getFullPathName().toStdString()); if (preset.valid) { auto r = FstTranslator::apply (preset, params); params = r.chain; engine.setChainParams (params); refreshChainUI(); FstTranslator::runRequests (r, host, host.getRack()); refreshInsertsUI(); setStatus ("FST " + f.getFileName() + ": " + juce::String (r.mappedToBuiltins) + " mapped, " + juce::String (r.skipped) + " skipped"); } else setStatus ("FST parse failed"); }
-        else if (ext == ".vst3" || ext == ".vst" || ext == ".component") { juce::String msg; host.installPluginFile (f, msg); setStatus (msg); refreshInsertsUI(); }
-        else if (ext == ".fxp" || ext == ".vstpreset" || ext == ".fxb") { for (int i = 0; i < PluginRack::kMaxSlots; ++i) if (host.getRack().isSlotFilled (i)) { juce::String rep; host.getRack().loadPresetFile (i, f, rep); setStatus ("Slot " + juce::String (i + 1) + ": " + rep); break; } }
+        else if (ext == ".vst3" || ext == ".component") { juce::String msg; host.installPluginFile (f, msg); setStatus (msg); refreshInsertsUI(); }
+        else if (ext == ".fxp" || ext == ".vstpreset") { for (int i = 0; i < PluginRack::kMaxSlots; ++i) if (host.getRack().isSlotFilled (i)) { juce::String rep; host.getRack().loadPresetFile (i, f, rep); setStatus ("Slot " + juce::String (i + 1) + ": " + rep); break; } }
         else if (ext == ".wav" || ext == ".aiff" || ext == ".aif" || ext == ".mp3" || ext == ".flac" || ext == ".m4a" || ext == ".ogg")
         {
             // vocal takes when we already have a beat, otherwise assume it's the beat
@@ -1379,6 +1379,12 @@ void MainComponent::timerCallback()
     {
         lastRecState = rec;
         recButton.setColour (juce::TextButton::buttonColourId, rec ? kRec : kPanel2);
+    }
+    if (engine.consumeRecordLimitReached())
+    {
+        if (engine.isRecording())
+            engine.setRecording (false);
+        setStatus ("Recording stopped: takes are limited to 5 minutes");
     }
     const juce::String playText = engine.isPlaying() ? "Pause" : "Play";
     if (playButton.getButtonText() != playText) playButton.setButtonText (playText);

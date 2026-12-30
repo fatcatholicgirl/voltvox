@@ -1,4 +1,4 @@
-// VoltVox — plugin hosting (VST3 / VST2 / AU), insert rack, plugin manager.
+// VoltVox — plugin hosting (VST3 / AU), insert rack, plugin manager.
 #pragma once
 #include <JuceHeader.h>
 #include "Util/Utf8.h"
@@ -91,7 +91,7 @@ public:
     bool isScanning() const { return scanning.load(); }
     void clearBlacklist() { knownList.clearBlacklistedFiles(); }
 
-    // Copies a .vst3 / .vst / .component bundle into the user plug-in folder and rescans it.
+    // Copies a .vst3 / .component bundle into the user plug-in folder and rescans it.
     bool installPluginFile (const juce::File& source, juce::String& message);
 
     static juce::File getUserPluginDir (const juce::String& extensionLower);

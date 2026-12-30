@@ -1,4 +1,5 @@
 #include "PluginHost.h"
+#include "PluginPreset.h"
 
 // =============================================================================================
 // Editor window
@@ -45,90 +46,39 @@ bool isVst3PresetFile (const juce::File& f, juce::MemoryBlock& data)
 // Parses a .vstpreset and returns a JUCE-compatible state block (PluginState XML with IComponent / IEditController).
 bool convertVst3PresetToJuceState (const juce::MemoryBlock& data, juce::MemoryBlock& outState, juce::String& report)
 {
-    const auto* p = static_cast<const uint8_t*> (data.getData());
-    const size_t size = data.getSize();
-    // header: 'VST3' + version(4) + classID(16) = 24 bytes (version may be followed by 32-byte class id in some versions)
-    size_t pos = 24;
-    if (size > 48 && memcmp (p + 24, "VST3", 4) != 0)
+    const auto parsed = vv::parseVst3Preset (static_cast<const uint8_t*> (data.getData()), data.getSize());
+    if (! parsed.ok)
     {
-        // Some files have a second 'VST3' marker at 24 followed by class id: header is 48 bytes
-    }
-    // Robust scan: locate the chunk table by looking for the "comp" chunk entry in the first 128 bytes.
-    auto findChunk = [&] (const char* id, const uint8_t*& chunkData, uint32_t& chunkSize) -> bool
-    {
-        for (size_t scan = 16; scan + 32 < size && scan < 96; scan += 1)
-        {
-            if (memcmp (p + scan, id, 4) == 0)
-            {
-                const uint8_t* e = p + scan;
-                int64_t off = 0, len = 0;
-                std::memcpy (&off, e + 32, 8);
-                std::memcpy (&len, e + 40, 8);
-                if (off > 0 && len > 0 && (size_t) (off + len) <= size)
-                {
-                    chunkData = p + off;
-                    chunkSize = (uint32_t) len;
-                    return true;
-                }
-            }
-        }
-        return false;
-    };
-
-    const uint8_t* compData = nullptr; uint32_t compSize = 0;
-    const uint8_t* contData = nullptr; uint32_t contSize = 0;
-
-    if (! findChunk ("comp", compData, compSize))
-    {
-        report = "No component state ('comp') chunk found in .vstpreset";
+        report = parsed.error;
         return false;
     }
-    findChunk ("Cont", contData, contSize);
-    juce::ignoreUnused (pos);
 
     juce::XmlElement xml ("PluginState");
-    xml.createNewChildElement ("IComponent")->addTextElement (juce::MemoryBlock (compData, compSize).toBase64Encoding());
-    if (contData != nullptr)
-        xml.createNewChildElement ("IEditController")->addTextElement (juce::MemoryBlock (contData, contSize).toBase64Encoding());
+    xml.createNewChildElement ("IComponent")->addTextElement (juce::MemoryBlock (parsed.component.data(), parsed.component.size()).toBase64Encoding());
+    if (! parsed.controller.empty())
+        xml.createNewChildElement ("IEditController")->addTextElement (juce::MemoryBlock (parsed.controller.data(), parsed.controller.size()).toBase64Encoding());
     juce::AudioProcessor::copyXmlToBinary (xml, outState);
-    report = "VST3 preset state extracted (" + juce::String ((int) compSize) + " bytes)";
+    report = "VST3 preset state extracted (" + juce::String ((int) parsed.component.size()) + " bytes)";
     return true;
 }
 
-// Classic VST2 .fxp reader: returns either a chunk (CcnK) or a float parameter list (FxCk).
+// Classic .fxp reader: returns either a chunk (FPCh) or a float parameter list (FxCk).
 bool readFxp (const juce::MemoryBlock& data, juce::MemoryBlock& chunk, std::vector<float>& params, juce::String& report)
 {
-    const auto* p = static_cast<const uint8_t*> (data.getData());
-    if (data.getSize() < 60 || std::memcmp (p, "CcnK", 4) != 0)
+    const auto parsed = vv::parseFxp (static_cast<const uint8_t*> (data.getData()), data.getSize());
+    if (! parsed.ok)
     {
-        report = "Not a valid .fxp file";
+        report = parsed.error;
         return false;
     }
-    auto u32 = [&] (size_t off) { uint32_t v = 0; std::memcpy (&v, p + off, 4); return v; };
-    const uint32_t magic2 = u32 (8);            // 'FxCk' or 'FpCh'
-    const bool isChunk = (magic2 == 0x68635046u || magic2 == 0x436e6e46u); // 'FpCh' or 'FnKC' little-endian packed
-    if (isChunk)
+    if (parsed.opaqueChunk)
     {
-        const uint32_t chunkSize = u32 (56);
-        if (60 + (size_t) chunkSize > data.getSize())
-        {
-            report = ".fxp chunk size out of range";
-            return false;
-        }
-        chunk.replaceWith (p + 60, chunkSize);
-        report = "VST2 program chunk loaded (" + juce::String ((int) chunkSize) + " bytes)";
+        chunk.replaceWith (parsed.chunk.data(), parsed.chunk.size());
+        report = "Program chunk loaded (" + juce::String ((int) parsed.chunk.size()) + " bytes)";
         return true;
     }
-    // FxCk: header 60 bytes? classic header: 4 magic + 4 size + 4 fxMagic + 4 version + 4 fxID + 4 fxVersion + 4 numParams + 28 name = 56, then float params
-    const uint32_t numParams = u32 (48 + 4);
-    if (60 + numParams * 4 > data.getSize() + 16)
-    {
-        report = ".fxp parameter count out of range";
-        return false;
-    }
-    params.resize (numParams);
-    std::memcpy (params.data(), p + 64, numParams * 4);
-    report = "VST2 program preset loaded (" + juce::String ((int) numParams) + " params)";
+    params = parsed.params;
+    report = "Program preset loaded (" + juce::String ((int) parsed.params.size()) + " params)";
     return true;
 }
 } // namespace
@@ -197,27 +147,12 @@ void PluginRack::process (juce::AudioBuffer<float>& buffer, int startSample, int
         if (slot.plugin == nullptr || slot.bypass.load (std::memory_order_relaxed))
             continue;
 
-        if (slot.dry.getNumSamples() < numSamples || slot.dry.getNumChannels() < numCh)
-            continue;
-        // keep a dry copy so a plugin that outputs silence can't kill the vocal
-        for (int c = 0; c < numCh; ++c)
-            slot.dry.copyFrom (c, 0, slice, c, 0, numSamples);
-
         juce::MidiBuffer midi;
         slot.plugin->processBlock (slice, midi);
 
-        // If the plugin produced absolute silence from non-silent input, restore dry
-        float inPeak = 0.0f, outPeak = 0.0f;
-        for (int c = 0; c < numCh; ++c)
-        {
-            inPeak = juce::jmax (inPeak, slot.dry.getMagnitude (c, 0, numSamples));
-            outPeak = juce::jmax (outPeak, slice.getMagnitude (c, 0, numSamples));
-        }
-        if (inPeak > 0.001f && outPeak < 1.0e-6f)
-            for (int c = 0; c < numCh; ++c)
-                slice.copyFrom (c, 0, slot.dry, c, 0, numSamples);
-
-        // sanitise denormals / NaNs so one plugin can't take the mix down
+        // Plugins run in-process: a crash still takes the host down. Scrub NaNs
+        // and denormals so a misbehaving plugin cannot poison the rest of the mix.
+        // Legitimate silence (gate, mute) is left alone.
         for (int c = 0; c < numCh; ++c)
         {
             auto* d = slice.getWritePointer (c);
@@ -443,7 +378,7 @@ bool PluginRack::loadPresetFile (int slot, const juce::File& file, juce::String&
         return loadState (slot, state.getData(), state.getSize());
     }
 
-    if (ext == ".fxp" || ext == ".fxb")
+    if (ext == ".fxp")
     {
         juce::MemoryBlock chunk;
         std::vector<float> params;
@@ -495,7 +430,6 @@ juce::File PluginHost::getAppDataDir()
 juce::File PluginHost::getUserPluginDir (const juce::String& extensionLower)
 {
     auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Audio/Plug-Ins");
-    if (extensionLower == ".vst") return base.getChildFile ("VST");
     if (extensionLower == ".component") return base.getChildFile ("Components");
     return base.getChildFile ("VST3");
 }
@@ -511,9 +445,6 @@ void PluginHost::initialise()
    #endif
    #if JUCE_PLUGINHOST_AU && JUCE_MAC
     formats.addFormat (new juce::AudioUnitPluginFormat());
-   #endif
-   #if JUCE_PLUGINHOST_VST
-    formats.addFormat (new juce::VSTPluginFormat());
    #endif
 
     loadCache();
@@ -549,7 +480,7 @@ juce::Array<juce::PluginDescription> PluginHost::getDescriptions() const
     out = knownList.getTypes();
     std::sort (out.begin(), out.end(), [] (const juce::PluginDescription& a, const juce::PluginDescription& b)
     {
-        // VST3 first, then AU, then VST2 — prefer the most capable format per plugin
+        // VST3 first, then AU
         auto rank = [] (const juce::String& f) { return f.containsIgnoreCase ("VST3") ? 0 : (f.containsIgnoreCase ("AudioUnit") ? 1 : 2); };
         const int ra = rank (a.pluginFormatName), rb = rank (b.pluginFormatName);
         if (ra != rb) return ra < rb;
@@ -725,21 +656,15 @@ bool PluginHost::installPluginFile (const juce::File& source, juce::String& mess
         return false;
     }
     const auto ext = source.getFileExtension().toLowerCase();
-    if (ext != ".vst3" && ext != ".vst" && ext != ".component")
+    if (ext != ".vst3" && ext != ".component")
     {
-        message = "Not a plugin bundle (.vst3, .vst or .component expected)";
+        message = "Not a plugin bundle (.vst3 or .component expected)";
         return false;
     }
     auto destDir = getUserPluginDir (ext);
     destDir.createDirectory();
     auto dest = destDir.getChildFile (source.getFileName());
 
-    // If the source is a real .vst3 sitting in the VST folder, route it to the VST3 folder instead
-    juce::String realExt = ext;
-    if (ext == ".vst" && juce::File (source.getFullPathName()).isDirectory() && source.getChildFile ("Contents").isDirectory())
-    {
-        // VST2 bundles are also 'Contents' folders; leave as .vst
-    }
     if (dest.getFullPathName() != source.getFullPathName())
     {
         if (dest.exists())

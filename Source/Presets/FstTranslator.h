@@ -1,7 +1,7 @@
 // VoltVox — translates FL Studio .fst effect chains into VoltVox state:
 //  * FL native effects (Parametric EQ 2, Compressor, Limiter, Reeverb 2, Delay, Soundgoodizer,
 //    Maximus, Pitcher…) are mapped onto the built-in vocal chain / insert rack
-//  * Fruity Wrapper slots are matched against installed VST3/VST2/AU plugins and their
+//  * Fruity Wrapper slots are matched against installed VST3/AU plugins and their
 //    embedded state chunk is applied when possible
 #pragma once
 #include <JuceHeader.h>
